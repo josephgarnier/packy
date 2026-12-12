@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class SessionContext:
-    """_summary_"""
+    """Store paths associated with a simulated previous session."""
 
     recent_batches: list[Path]
     previous_batch: Path
@@ -60,7 +60,7 @@ class SessionContext:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class Spies:
-    """_summary_"""
+    """Group the application spies used by functional tests."""
 
     app: AppSpies
     main_window: MainWindowSpies
@@ -71,7 +71,7 @@ class Spies:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class AppSpies:
-    """_summary_"""
+    """Group spies for application lifecycle methods."""
 
     initialize_spy: MagicMock
     run_spy: MagicMock
@@ -82,7 +82,7 @@ class AppSpies:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class MainWindowSpies:
-    """_summary_"""
+    """Group spies for main-window operations."""
 
     restore_last_batch_spy: MagicMock
     new_batch_spy: MagicMock
@@ -97,7 +97,7 @@ class MainWindowSpies:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class BatchWorkspaceSpies:
-    """_summary_"""
+    """Group spies for batch workspace operations."""
 
     create_batch_spy: MagicMock
     open_last_batch_spy: MagicMock
@@ -112,7 +112,7 @@ class BatchWorkspaceSpies:
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class BatchSpies:
-    """_summary_"""
+    """Group spies for batch construction, loading, and saving."""
 
     batch_spy: MagicMock
     save_spy: MagicMock
@@ -131,7 +131,19 @@ def launched_app(
     qtbot: QtBot,
     spies: Spies,  # noqa: ARG001 needed as dependency
 ) -> Generator[App]:
-    """Run a fully initialized application with a logger and a main window."""
+    """Run a fully initialized application with a logger and a main window.
+
+    Args:
+        qapp (QApplication): The Qt application instance.
+        app_config (AppConfig): The application configuration.
+        mocker (MockerFixture): The mocking fixture.
+        qtbot (QtBot): The Qt testing fixture.
+        spies (Spies): The installed spies.
+
+
+    Yields:
+        Generator[App]: The running application instance.
+    """
     # Setup
     assert isinstance(qapp, App)
     app_exec_mock: MagicMock = mocker.patch.object(
@@ -180,7 +192,17 @@ def launched_app(
 # -----------------------------------------------------------------------------
 @pytest.fixture
 def previous_session(tmp_path: Path) -> SessionContext:
-    """_summary_"""
+    """Create and register a saved batch as the previous session.
+
+    The fixture writes a batch file under ``tmp_path`` and stores its path in the
+    workspace recent-batch settings.
+
+    Args:
+        tmp_path (Path): Temporary directory in which to save the batch.
+
+    Returns:
+        SessionContext: Paths associated with the simulated previous session.
+    """
     # Setup
     batch_path = (tmp_path / "default-batch.json").resolve()
     batch = Batch(batch_path)
@@ -207,7 +229,14 @@ def previous_session(tmp_path: Path) -> SessionContext:
 # -----------------------------------------------------------------------------
 @pytest.fixture
 def spies(mocker: MockerFixture) -> Spies:
-    """_summary_"""
+    """Install spies for application and batch interactions.
+
+    Args:
+        mocker (MockerFixture): Mocking fixture used to install the spies.
+
+    Returns:
+        Spies: Installed spies grouped by their owning components.
+    """
     return Spies(
         app=AppSpies(
             initialize_spy=mocker.spy(App, "initialize"),
