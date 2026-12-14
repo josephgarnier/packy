@@ -188,15 +188,19 @@ class MainWindow(QMainWindow):
         if new_batch is None:
             return
 
-        response: QMessageBox.StandardButton = QMessageBox.question(
+        response = self._confirm_open_new_batch()
+        if response == QMessageBox.StandardButton.Yes:
+            self._batch_workspace.activate_batch(new_batch)
+
+    # -------------------------------------------------------------------------
+    def _confirm_open_new_batch(self) -> QMessageBox.StandardButton:
+        return QMessageBox.question(
             self,
             self.tr("New Batch Created"),
             self.tr("The new batch is ready. Do you want to open it?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
-        if response == QMessageBox.StandardButton.Yes:
-            self._batch_workspace.activate_batch(new_batch)
 
     # -------------------------------------------------------------------------
     @Slot(result=None)
@@ -251,15 +255,7 @@ class MainWindow(QMainWindow):
     @override
     def closeEvent(self, event: QCloseEvent) -> None:
         QtCore.qDebug(f"Closing {self.objectName()}.")
-        close_button = QMessageBox.question(
-            self,
-            self.windowTitle(),
-            "Are you sure?\n",
-            QMessageBox.StandardButton.Cancel
-            | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.Yes,
-            QMessageBox.StandardButton.Yes,
-        )
+        close_button = self._confirm_quit_app()
         if (
             close_button == QMessageBox.StandardButton.Yes
             and self._batch_workspace.close_current_batch()
@@ -268,6 +264,18 @@ class MainWindow(QMainWindow):
             event.accept()
         else:
             event.ignore()
+
+    # -------------------------------------------------------------------------
+    def _confirm_quit_app(self) -> QMessageBox.StandardButton:
+        return QMessageBox.question(
+            self,
+            self.windowTitle(),
+            "Are you sure?\n",
+            QMessageBox.StandardButton.Cancel
+            | QMessageBox.StandardButton.No
+            | QMessageBox.StandardButton.Yes,
+            QMessageBox.StandardButton.Yes,
+        )
 
     # -------------------------------------------------------------------------
     @Slot(Batch, result=None)
