@@ -292,9 +292,9 @@ class TestLoggerStop:
         qt_install_message_handler.return_value = previous_handler
         assert Logger.start(log_path_mock) is True
 
-        call_stack_mock = mocker.Mock(name="call_stack_mock")
-        call_stack_mock.attach_mock(qt_install_message_handler, "install")
-        call_stack_mock.attach_mock(log_file_mock, "log_file")
+        execution_trace_mock = mocker.Mock(name="logger_stop_execution_trace")
+        execution_trace_mock.attach_mock(qt_install_message_handler, "install")
+        execution_trace_mock.attach_mock(log_file_mock, "log_file")
 
         # Act
         stopped = Logger.stop()
@@ -302,7 +302,7 @@ class TestLoggerStop:
         # Assert
         assert stopped is True
         assert Logger.is_active() is False
-        assert call_stack_mock.mock_calls == [
+        assert execution_trace_mock.mock_calls == [
             mocker.call.install(previous_handler),
             mocker.call.log_file.close(),
         ]
