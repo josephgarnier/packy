@@ -11,25 +11,24 @@ import packy.core.batch_workspace_dialogs as bw_dialogs_module
 from packy.constants.file_filters import FileFilter
 from packy.core.batch_workspace import SaveDecision
 from packy.core.batch_workspace_dialogs import BatchWorkspaceDialogs
+from tests.conftest import QtFileDialogMocks, QtMessageBoxMocks
 
 # Third-party
 import pytest
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 # Standard library
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    # Local application
-    from tests.conftest import QtFileDialogMocks, QtMessageBoxMocks
-
     # Third-party
     from pytest_mock import MockerFixture
     from pytestqt.qtbot import QtBot
 
     # Standard library
     from pathlib import Path
+    from unittest.mock import MagicMock
 
 
 ###############################################################################
@@ -76,6 +75,54 @@ def qt_dialogs_context(mocker: MockerFixture, qtbot: QtBot) -> QtDialogsContext:
         batch_file_filter=batch_file_filter,
         files_filter=files_filter,
     )
+
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def qt_file_dialog_mocks(mocker: MockerFixture) -> QtFileDialogMocks:
+    """Patch blocking native file dialogs with canceled responses by default."""
+    # Setup
+    get_save_file_name_mock: MagicMock = mocker.patch.object(
+        QFileDialog,
+        "getSaveFileName",
+        autospec=True,
+        return_value=("", ""),
+    )
+    get_open_file_name_mock: MagicMock = mocker.patch.object(
+        QFileDialog,
+        "getOpenFileName",
+        autospec=True,
+        return_value=("", ""),
+    )
+
+    return QtFileDialogMocks(
+        get_save_file_name=get_save_file_name_mock,
+        get_open_file_name=get_open_file_name_mock,
+    )
+
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def qt_message_box_mocks(mocker: MockerFixture) -> QtMessageBoxMocks:
+    """Patch only blocking QMessageBox operations while keeping real Qt widgets."""
+    # Setup
+    message_box_types: Final[tuple[str, ...]] = (
+        "critical",
+        "information",
+        "question",
+        "warning",
+        "exec",
+    )
+    mocks = {
+        box_type: mocker.patch.object(
+            QMessageBox,
+            box_type,
+            autospec=True,
+        )
+        for box_type in message_box_types
+    }
+
+    return QtMessageBoxMocks(**mocks)
 
 
 ###############################################################################

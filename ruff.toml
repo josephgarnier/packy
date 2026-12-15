@@ -40,3 +40,12 @@ local-folder = "Local application"
 first-party = "Local application"
 third-party = "Third-party"
 standard-library = "Standard library"
+
+[lint.flake8-bugbear]
+extend-immutable-calls = [
+  "tests.functional.qobject_state_inspector.qt_collection",
+  "tests.functional.qobject_state_inspector.qt_getter",
+  "tests.functional.qobject_state_inspector.qt_object",
+  "tests.functional.qobject_state_inspector.qt_property",
+  "tests.functional.qobject_state_inspector.state_group",
+]

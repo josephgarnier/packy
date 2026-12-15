@@ -11,17 +11,18 @@ from packy.constants.settings_keys import WorkspaceSettings
 from packy.core.app import App
 from packy.core.app_lifecycle import AppLifecycle, AppState
 from packy.core.batch import Batch
-from packy.core.batch_workspace import Batch, BatchWorkspace
+from packy.core.batch_workspace import BatchWorkspace
 from packy.core.logger import Logger
 from packy.ui.main_window import MainWindow
 from tests.unit.test_batch_workspace import (
-    batch_workspace_dialogs_mocks,  # pyright: ignore[reportUnusedImport] # noqa: F401 Fixture for tests
+    batch_workspace_dialogs_mocks,  # noqa: F401 Fixture for tests
 )
 
 # Third-party
 import pytest
 from PySide6 import QtCore
 from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QMessageBox
 
 # Standard library
 from dataclasses import dataclass
@@ -30,6 +31,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     # Local application
     from packy.core.app_config import AppConfig
+    from tests.unit.test_batch_workspace import (
+        BatchWorkspaceDialogsMocks,
+    )
 
     # Third-party
     from PySide6.QtWidgets import QApplication
@@ -45,6 +49,18 @@ if TYPE_CHECKING:
 ###############################################################################
 ### Test Contexts
 ###############################################################################
+# -----------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class LaunchedAppContext:
+    """Expose app, spies on components and the previous session context."""
+
+    app: App
+    main_window_dialogs_mocks: MainWindowDialogsMocks
+    batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks
+    spies: Spies
+    previous_session: SessionContext | None
+
+
 # -----------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class SessionContext:
@@ -119,31 +135,115 @@ class BatchSpies:
     load_spy: MagicMock
 
 
+# -----------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class MainWindowDialogsMocks:
+    """Expose the dialog collaborator patched at the MainWindow boundary."""
+
+    confirm_open_new_batch: MagicMock
+    confirm_quit_app: MagicMock
+
+
 ###############################################################################
 ### Fixtures
 ###############################################################################
 # -----------------------------------------------------------------------------
 @pytest.fixture
 def launched_app(
+    mocker: MockerFixture,
+    _spies: Spies,
     qapp: QApplication,
     app_config: AppConfig,
-    mocker: MockerFixture,
+    _main_window_dialogs_mocks: MainWindowDialogsMocks,
+    batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks,  # noqa: F811
     qtbot: QtBot,
-    spies: Spies,  # noqa: ARG001 needed as dependency
-) -> Generator[App]:
+) -> Generator[LaunchedAppContext]:
+    """Provide a launched application without a previous session."""
+    yield from _launched_app_context(
+        mocker=mocker,
+        spies=_spies,
+        qapp=qapp,
+        app_config=app_config,
+        previous_session=None,
+        main_window_dialogs_mocks=_main_window_dialogs_mocks,
+        batch_workspace_dialogs_mocks=batch_workspace_dialogs_mocks,
+        qtbot=qtbot,
+    )
+
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def launched_app_with_session(
+    mocker: MockerFixture,
+    _spies: Spies,
+    qapp: QApplication,
+    app_config: AppConfig,
+    _previous_session: SessionContext,
+    _main_window_dialogs_mocks: MainWindowDialogsMocks,
+    batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks,  # noqa: F811
+    qtbot: QtBot,
+) -> Generator[LaunchedAppContext]:
+    """Provide a launched application with a previous session."""
+    yield from _launched_app_context(
+        mocker=mocker,
+        spies=_spies,
+        qapp=qapp,
+        app_config=app_config,
+        previous_session=_previous_session,
+        main_window_dialogs_mocks=_main_window_dialogs_mocks,
+        batch_workspace_dialogs_mocks=batch_workspace_dialogs_mocks,
+        qtbot=qtbot,
+    )
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def launched_app_with_broken_session(
+    mocker: MockerFixture,
+    _spies: Spies,
+    qapp: QApplication,
+    app_config: AppConfig,
+    _broken_previous_session: SessionContext,
+    _main_window_dialogs_mocks: MainWindowDialogsMocks,
+    batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks,  # noqa: F811
+    qtbot: QtBot,
+) -> Generator[LaunchedAppContext]:
+    """Provide a launched application with a broken previous session."""
+    yield from _launched_app_context(
+        mocker=mocker,
+        spies=_spies,
+        qapp=qapp,
+        app_config=app_config,
+        previous_session=_broken_previous_session,
+        main_window_dialogs_mocks=_main_window_dialogs_mocks,
+        batch_workspace_dialogs_mocks=batch_workspace_dialogs_mocks,
+        qtbot=qtbot,
+    )
+
+# -----------------------------------------------------------------------------
+def _launched_app_context(
+    mocker: MockerFixture,
+    spies: Spies,
+    qapp: QApplication,
+    app_config: AppConfig,
+    previous_session: SessionContext | None,
+    main_window_dialogs_mocks: MainWindowDialogsMocks,
+    batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks,  # noqa: F811
+    qtbot: QtBot,
+) -> Generator[LaunchedAppContext]:
     """Run a fully initialized application with a logger and a main window.
 
     Args:
+        mocker (MockerFixture): The mocking fixture.
+        spies (Spies): The installed spies.
         qapp (QApplication): The Qt application instance.
         app_config (AppConfig): The application configuration.
-        mocker (MockerFixture): The mocking fixture.
+        previous_session (SessionContext | None): The previous session context.
+        main_window_dialogs_mocks (MainWindowDialogsMocks): The mocks for main window dialogs.
+        batch_workspace_dialogs_mocks (BatchWorkspaceDialogsMocks): The mocks for batch workspace dialogs.
         qtbot (QtBot): The Qt testing fixture.
-        spies (Spies): The installed spies.
-
 
     Yields:
         Generator[App]: The running application instance.
-    """
+    """  # noqa: E501
     # Setup
     assert isinstance(qapp, App)
     app_exec_mock: MagicMock = mocker.patch.object(
@@ -171,7 +271,13 @@ def launched_app(
         assert qapp.main_window is not None
         qtbot.waitUntil(qapp.main_window.isVisible)
 
-        yield qapp
+        yield LaunchedAppContext(
+            app=qapp,
+            main_window_dialogs_mocks=main_window_dialogs_mocks,
+            batch_workspace_dialogs_mocks=batch_workspace_dialogs_mocks,
+            spies=spies,
+            previous_session=previous_session,
+        )
     finally:
         # Teardown
         if qapp.state is AppState.RUNNING:
@@ -191,44 +297,7 @@ def launched_app(
 
 # -----------------------------------------------------------------------------
 @pytest.fixture
-def previous_session(tmp_path: Path) -> SessionContext:
-    """Create and register a saved batch as the previous session.
-
-    The fixture writes a batch file under ``tmp_path`` and stores its path in the
-    workspace recent-batch settings.
-
-    Args:
-        tmp_path (Path): Temporary directory in which to save the batch.
-
-    Returns:
-        SessionContext: Paths associated with the simulated previous session.
-    """
-    # Setup
-    batch_path = (tmp_path / "default-batch.json").resolve()
-    batch = Batch(batch_path)
-    batch.save()
-    assert batch_path.exists() is True
-
-    recent_batches: list[Path] = []
-    recent_batches.insert(0, batch.file_path)
-
-    settings = QSettings()
-    settings.beginGroup(WorkspaceSettings.SETTINGS_GROUP)
-    settings.setValue(
-        WorkspaceSettings.RECENT_BATCHES,
-        recent_batches,
-    )
-    settings.endGroup()
-
-    return SessionContext(
-        recent_batches=recent_batches,
-        previous_batch=batch.file_path,
-    )
-
-
-# -----------------------------------------------------------------------------
-@pytest.fixture
-def spies(mocker: MockerFixture) -> Spies:
+def _spies(mocker: MockerFixture) -> Spies:
     """Install spies for application and batch interactions.
 
     Args:
@@ -269,4 +338,84 @@ def spies(mocker: MockerFixture) -> Spies:
             save_spy=mocker.spy(Batch, "save"),
             load_spy=mocker.spy(Batch, "load"),
         ),
+    )
+
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def _previous_session(tmp_path: Path) -> SessionContext:
+    """Create and register a saved batch as the previous session.
+
+    The fixture writes a batch file under ``tmp_path`` and stores its path in the
+    workspace recent-batch settings.
+
+    Args:
+        tmp_path (Path): Temporary directory in which to save the batch.
+
+    Returns:
+        SessionContext: Paths associated with the simulated previous session.
+    """
+    # Setup
+    batch_path = (tmp_path / "default-batch.json").resolve()
+    batch = Batch(batch_path)
+    batch.save()
+    assert batch_path.exists() is True
+
+    recent_batches: list[Path] = []
+    recent_batches.insert(0, batch.file_path)
+
+    settings = QSettings()
+    settings.beginGroup(WorkspaceSettings.SETTINGS_GROUP)
+    settings.setValue(
+        WorkspaceSettings.RECENT_BATCHES,
+        recent_batches,
+    )
+    settings.endGroup()
+    settings.sync()
+
+    return SessionContext(
+        recent_batches=recent_batches,
+        previous_batch=batch.file_path,
+    )
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def _broken_previous_session(_previous_session: SessionContext) -> SessionContext:
+    """Remove the saved batch associated with a previous session.
+
+    Args:
+        previous_session (SessionContext): Existing simulated session to break.
+
+    Returns:
+        SessionContext: Session whose previous batch path no longer exists.
+    """
+    previous_batch = _previous_session.previous_batch
+    previous_batch.unlink()
+    assert previous_batch.exists() is False
+
+    return _previous_session
+
+# -----------------------------------------------------------------------------
+@pytest.fixture
+def _main_window_dialogs_mocks(
+    mocker: MockerFixture,
+) -> MainWindowDialogsMocks:
+    """Patch the MainWindow dialog collaborator without testing dialog internals."""
+    # Setup
+    confirm_open_new_batch: MagicMock = mocker.patch.object(
+        MainWindow,
+        "_confirm_open_new_batch",
+        autospec=True,
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+    confirm_quit_app = mocker.patch.object(
+        MainWindow,
+        "_confirm_quit_app",
+        autospec=True,
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+
+    return MainWindowDialogsMocks(
+        confirm_open_new_batch=confirm_open_new_batch,
+        confirm_quit_app=confirm_quit_app,
     )

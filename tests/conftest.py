@@ -14,11 +14,11 @@ from packy.core.app_lifecycle import AppLifecycle, AppState
 # Third-party
 import pytest
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 # Standard library
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     # Third-party
@@ -134,50 +134,3 @@ def app_config(mocker: MockerFixture, tmp_path: Path) -> AppConfig:
         version="1.2.3",
     )
 
-
-# -----------------------------------------------------------------------------
-@pytest.fixture
-def qt_file_dialog_mocks(mocker: MockerFixture) -> QtFileDialogMocks:
-    """Patch blocking native file dialogs with canceled responses by default."""
-    # Setup
-    get_save_file_name_mock: MagicMock = mocker.patch.object(
-        QFileDialog,
-        "getSaveFileName",
-        autospec=True,
-        return_value=("", ""),
-    )
-    get_open_file_name_mock: MagicMock = mocker.patch.object(
-        QFileDialog,
-        "getOpenFileName",
-        autospec=True,
-        return_value=("", ""),
-    )
-
-    return QtFileDialogMocks(
-        get_save_file_name=get_save_file_name_mock,
-        get_open_file_name=get_open_file_name_mock,
-    )
-
-
-# -----------------------------------------------------------------------------
-@pytest.fixture
-def qt_message_box_mocks(mocker: MockerFixture) -> QtMessageBoxMocks:
-    """Patch only blocking QMessageBox operations while keeping real Qt widgets."""
-    # Setup
-    message_box_types: Final[tuple[str, ...]] = (
-        "critical",
-        "information",
-        "question",
-        "warning",
-        "exec",
-    )
-    mocks = {
-        box_type: mocker.patch.object(
-            QMessageBox,
-            box_type,
-            autospec=True,
-        )
-        for box_type in message_box_types
-    }
-
-    return QtMessageBoxMocks(**mocks)

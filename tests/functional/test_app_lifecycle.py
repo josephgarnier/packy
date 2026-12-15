@@ -7,6 +7,7 @@ See LICENSE.md file for more information.
 """
 
 # Local application
+from packy.core.app import App
 from tests.functional.state_builders import (
     capture_app_state,
     capture_archiver_config_panel_state,
@@ -26,38 +27,14 @@ from tests.functional.state_builders import (
 # Third-party
 import pytest
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QMessageBox
 
 # Standard library
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     # Local application
-    from packy.core.app import App
     from packy.ui.main_window import MainWindow
-    from tests.conftest import QtMessageBoxMocks
-    from tests.functional.conftest import SessionContext, Spies
-
-
-###############################################################################
-### Fixtures
-###############################################################################
-# -----------------------------------------------------------------------------
-@pytest.fixture
-def broken_previous_session(previous_session: SessionContext) -> SessionContext:
-    """Remove the saved batch associated with a previous session.
-
-    Args:
-        previous_session (SessionContext): Existing simulated session to break.
-
-    Returns:
-        SessionContext: Session whose previous batch path no longer exists.
-    """
-    previous_batch = previous_session.previous_batch
-    previous_batch.unlink()
-    assert previous_batch.exists() is False
-
-    return previous_session
+    from tests.functional.conftest import LaunchedAppContext
 
 
 ###############################################################################
@@ -75,31 +52,26 @@ class TestAppStartup:
     @pytest.mark.scenario_happy_path
     def test_startup_when_no_previous_session_exists(
         self,
-        qt_message_box_mocks: QtMessageBoxMocks,
-        spies: Spies,
-        launched_app: App,
+        launched_app: LaunchedAppContext,
     ) -> None:
         """Verify startup when no previous session exists."""
         # Arrange
-        message_box_quit_prompt_mock = qt_message_box_mocks.question
-        message_box_quit_prompt_mock.return_value = QMessageBox.StandardButton.Yes
-
+        spies = launched_app.spies
         restore_last_batch_spy = spies.main_window.restore_last_batch_spy
         open_last_batch_spy = spies.batch_workspace.open_last_batch_spy
         close_current_batch_spy = spies.batch_workspace.close_current_batch_spy
 
-        main_window = launched_app.main_window
-        config = launched_app._config  # pyright: ignore[reportPrivateUsage]
-        settings = launched_app.settings
+        app = launched_app.app
+        main_window = app.main_window
+        config = app._config  # pyright: ignore[reportPrivateUsage]
         assert main_window is not None
         assert config is not None
-        assert settings is not None
 
         batch_workspace = main_window.batch_workspace
         archiver_config_panel = main_window.archiver_config_panel
 
         # Act/Assert - App
-        actual_application_state = capture_app_state(launched_app)
+        actual_application_state = capture_app_state(app)
         expected_application_state = expected_app_state_when_started(
             app_version=config.version,
             default_language_code=config.default_language_code,
@@ -138,38 +110,34 @@ class TestAppStartup:
     @pytest.mark.scenario_alternate_path
     def test_startup_when_previous_batch_is_found(
         self,
-        qt_message_box_mocks: QtMessageBoxMocks,
-        previous_session: SessionContext,
-        spies: Spies,
-        launched_app: App,
+        launched_app_with_session: LaunchedAppContext,
     ) -> None:
         """Verify startup restores an available previous batch."""
-        message_box_quit_prompt_mock = qt_message_box_mocks.question
-        message_box_quit_prompt_mock.return_value = QMessageBox.StandardButton.Yes
-        message_box_open_last_success_mock = qt_message_box_mocks.information
-
+        # Arrange
+        previous_session = launched_app_with_session.previous_session
+        assert previous_session is not None
         recent_batches = previous_session.recent_batches
         previous_batch_path = previous_session.previous_batch
 
+        spies = launched_app_with_session.spies
         restore_last_batch_spy = spies.main_window.restore_last_batch_spy
         open_last_batch_spy = spies.batch_workspace.open_last_batch_spy
         close_current_batch_spy = spies.batch_workspace.close_current_batch_spy
         activate_batch_spy = spies.batch_workspace.activate_batch_spy
         load_batch_spy = spies.batch.load_spy
 
-        main_window = launched_app.main_window
-        config = launched_app._config  # pyright: ignore[reportPrivateUsage]
-        settings = launched_app.settings
+        app = launched_app_with_session.app
+        main_window = app.main_window
+        config = app._config  # pyright: ignore[reportPrivateUsage]
         assert main_window is not None
         assert config is not None
-        assert settings is not None
 
         batch_workspace = main_window.batch_workspace
         current_batch = batch_workspace.current_batch
         archiver_config_panel = main_window.archiver_config_panel
 
         # Act/Assert - App
-        actual_application_state = capture_app_state(launched_app)
+        actual_application_state = capture_app_state(app)
         expected_application_state = expected_app_state_when_started(
             app_version=config.version,
             default_language_code=config.default_language_code,
@@ -178,7 +146,9 @@ class TestAppStartup:
 
         # Act/Assert - Batch
         assert current_batch is not None
-        assert current_batch.file_path == previous_batch_path
+        expected_current_batch_state = expected_batch_state(
+            file_path=previous_batch_path,
+        )
 
         load_batch_spy.assert_called_once_with(previous_batch_path)
         assert load_batch_spy.spy_return == (current_batch, "")
@@ -186,7 +156,7 @@ class TestAppStartup:
         # Act/Assert - Batch Workspace
         actual_batch_workspace_state = capture_batch_workspace_state(batch_workspace)
         expected_batch_workspace_state = expected_batch_workspace_state_when_batch_is_open(
-            current_batch=expected_batch_state(file_path=previous_batch_path),
+            current_batch=expected_current_batch_state,
             batch_history=tuple(recent_batches),
         )
         assert actual_batch_workspace_state == expected_batch_workspace_state
@@ -196,19 +166,19 @@ class TestAppStartup:
         close_current_batch_spy.assert_not_called()
         activate_batch_spy.assert_called_once_with(batch_workspace, current_batch)
         assert activate_batch_spy.spy_return is True
-
-        message_box_open_last_success_mock.assert_called_once()
-        args = message_box_open_last_success_mock.call_args.args
-        assert args[0] == main_window
-        assert current_batch.display_name in args[2]
+        batch_workspace_dialogs_mocks = (
+            launched_app_with_session.batch_workspace_dialogs_mocks.instance
+        )
+        batch_workspace_dialogs_mocks.show_open_last_success.assert_called_once_with(
+            current_batch.display_name,
+        )
 
         # Act/Assert - Main Window
-        assert expected_batch_workspace_state.current_batch is not None
         actual_main_window_state = capture_main_window_state(main_window)
         expected_main_window_state = expected_main_window_state_when_batch_is_open(
             recent_batches=tuple(recent_batches),
             max_recent_batches=config.max_recent_batches,
-            current_batch=expected_batch_workspace_state.current_batch,
+            current_batch=expected_current_batch_state,
         )
         assert expected_main_window_state == actual_main_window_state
 
@@ -221,7 +191,7 @@ class TestAppStartup:
         )
         expected_archiver_config_panel_state = (
             expected_archiver_config_panel_state_when_batch_is_open(
-                current_batch=expected_batch_workspace_state.current_batch,
+                current_batch=expected_current_batch_state,
             )
         )
         assert actual_archiver_config_panel_state == expected_archiver_config_panel_state
@@ -230,47 +200,37 @@ class TestAppStartup:
     @pytest.mark.scenario_alternate_path
     def test_startup_when_previous_batch_is_missing(
         self,
-        qt_message_box_mocks: QtMessageBoxMocks,
-        broken_previous_session: SessionContext,
-        spies: Spies,
-        launched_app: App,
+        launched_app_with_broken_session: LaunchedAppContext,
     ) -> None:
         """Verify startup reports a missing previous batch without opening it."""
-        message_box_quit_prompt_mock = qt_message_box_mocks.question
-        message_box_quit_prompt_mock.return_value = QMessageBox.StandardButton.Yes
-        message_box_open_failed_mock = qt_message_box_mocks.warning
-
+        # Arrange
+        broken_previous_session = launched_app_with_broken_session.previous_session
+        assert broken_previous_session is not None
         recent_batches = broken_previous_session.recent_batches
         previous_batch = broken_previous_session.previous_batch
 
+        spies = launched_app_with_broken_session.spies
         open_last_batch_spy = spies.batch_workspace.open_last_batch_spy
         close_current_batch_spy = spies.batch_workspace.close_current_batch_spy
         activate_batch_spy = spies.batch_workspace.activate_batch_spy
         load_batch_spy = spies.batch.load_spy
 
-        main_window = launched_app.main_window
-        config = launched_app._config  # pyright: ignore[reportPrivateUsage]
-        settings = launched_app.settings
+        app = launched_app_with_broken_session.app
+        main_window = app.main_window
+        config = app._config  # pyright: ignore[reportPrivateUsage]
         assert main_window is not None
         assert config is not None
-        assert settings is not None
 
         batch_workspace = main_window.batch_workspace
         archiver_config_panel = main_window.archiver_config_panel
 
         # Act/Assert - App
-        actual_application_state = capture_app_state(launched_app)
+        actual_application_state = capture_app_state(app)
         expected_application_state = expected_app_state_when_started(
             app_version=config.version,
             default_language_code=config.default_language_code,
         )
         assert actual_application_state == expected_application_state
-
-        # Act/Assert - Batch
-        load_batch_spy.assert_called_once_with(previous_batch)
-        load_result = load_batch_spy.spy_return
-        assert load_result[0] is None
-        assert str(previous_batch) in load_result[1]
 
         # Act/Assert - Batch Workspace
         actual_batch_workspace_state = capture_batch_workspace_state(batch_workspace)
@@ -284,11 +244,18 @@ class TestAppStartup:
         assert open_last_batch_spy.spy_return is False
         close_current_batch_spy.assert_not_called()
         activate_batch_spy.assert_not_called()
+        batch_workspace_dialogs_mocks = (
+            launched_app_with_broken_session.batch_workspace_dialogs_mocks.instance
+        )
+        batch_workspace_dialogs_mocks.show_open_last_error.assert_called_once()
+        args = batch_workspace_dialogs_mocks.show_open_last_error.call_args.args
+        assert args[0] == previous_batch.name
 
-        message_box_open_failed_mock.assert_called_once()
-        args = message_box_open_failed_mock.call_args.args
-        assert args[0] == main_window
-        assert previous_batch.name in args[2]
+        # Act/Assert - Batch
+        load_batch_spy.assert_called_once_with(previous_batch)
+        load_result = load_batch_spy.spy_return
+        assert load_result[0] is None
+        assert str(previous_batch) in load_result[1]
 
         # Act/Assert - Main Window
         actual_main_window_state = capture_main_window_state(main_window)
@@ -322,13 +289,13 @@ class TestAppShutdown:
     # -------------------------------------------------------------------------
     def _act_shutdown_app(
         self,
-        launched_app: App,
+        app: App,
         main_window: MainWindow,
     ) -> None:
         """Trigger the Exit action and emit the application quit signal.
 
         Args:
-            launched_app (App): Running application to shut down.
+            App (App): Running application to shut down.
             main_window (MainWindow): Main window containing the Exit action.
         """
         # Arrange
@@ -340,29 +307,26 @@ class TestAppShutdown:
 
         # Act
         action_exit.trigger()
-        launched_app.aboutToQuit.emit()  # This call is needed to simulate an exit because exec() is mocked.  # noqa: E501
+        app.aboutToQuit.emit()  # This call is needed to simulate an exit because exec() is mocked.
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_happy_path
-    def test_shutdown_without_batch_loaded(
+    def test_shutdown_when_workspace_is_empty(
         self,
-        qt_message_box_mocks: QtMessageBoxMocks,
-        spies: Spies,
-        launched_app: App,
+        launched_app: LaunchedAppContext,
     ) -> None:
         """Verify shutdown when no batch is loaded."""
         # Arrange
-        message_box_quit_prompt_mock = qt_message_box_mocks.question
-        message_box_quit_prompt_mock.return_value = QMessageBox.StandardButton.Yes
-
+        spies = launched_app.spies
         close_event_spy = spies.main_window.close_event_spy
         open_last_batch_spy = spies.batch_workspace.open_last_batch_spy
         close_current_batch_spy = spies.batch_workspace.close_current_batch_spy
         post_run_spy = spies.app.post_run_spy
         dispose_spy = spies.app.dispose_spy
 
-        main_window = launched_app.main_window
-        config = launched_app._config  # pyright: ignore[reportPrivateUsage]
+        app = launched_app.app
+        main_window = app.main_window
+        config = app._config  # pyright: ignore[reportPrivateUsage]
         assert main_window is not None
         assert config is not None
 
@@ -371,17 +335,17 @@ class TestAppShutdown:
         assert batch_workspace.batch_history == ()
 
         # Act
-        self._act_shutdown_app(launched_app, main_window)
+        self._act_shutdown_app(app, main_window)
 
         # Assert - App
-        actual_application_state = capture_app_state(launched_app)
+        actual_application_state = capture_app_state(app)
         expected_application_state = expected_app_state_when_shutdown(
             app_version=config.version,
             default_language_code=config.default_language_code,
         )
         assert actual_application_state == expected_application_state
 
-        post_run_spy.assert_called_once_with(launched_app)
+        post_run_spy.assert_called_once_with(app)
         dispose_spy.assert_not_called()
 
         # Assert - Batch Workspace
@@ -399,32 +363,30 @@ class TestAppShutdown:
         assert actual_main_window_state.visible is False
 
         close_event_spy.assert_called_once()
-        message_box_quit_prompt_mock.assert_called_once()
+        launched_app.main_window_dialogs_mocks.confirm_quit_app.assert_called_once()
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_happy_path
-    def test_shutdown_with_batch_loaded(
+    def test_shutdown_when_workspace_contains_batch(
         self,
-        qt_message_box_mocks: QtMessageBoxMocks,
-        previous_session: SessionContext,
-        spies: Spies,
-        launched_app: App,
+        launched_app_with_session: LaunchedAppContext,
     ) -> None:
         """Verify shutdown closes the active batch and finishes the application."""
         # Arrange
-        message_box_quit_prompt_mock = qt_message_box_mocks.question
-        message_box_quit_prompt_mock.return_value = QMessageBox.StandardButton.Yes
-
+        previous_session = launched_app_with_session.previous_session
+        assert previous_session is not None
         recent_batches = previous_session.recent_batches
 
+        spies = launched_app_with_session.spies
         close_event_spy = spies.main_window.close_event_spy
         open_last_batch_spy = spies.batch_workspace.open_last_batch_spy
         close_current_batch_spy = spies.batch_workspace.close_current_batch_spy
         post_run_spy = spies.app.post_run_spy
         dispose_spy = spies.app.dispose_spy
 
-        main_window = launched_app.main_window
-        config = launched_app._config  # pyright: ignore[reportPrivateUsage]
+        app = launched_app_with_session.app
+        main_window = app.main_window
+        config = app._config  # pyright: ignore[reportPrivateUsage]
         assert main_window is not None
         assert config is not None
 
@@ -433,17 +395,17 @@ class TestAppShutdown:
         assert batch_workspace.batch_history == tuple(recent_batches)
 
         # Act
-        self._act_shutdown_app(launched_app, main_window)
+        self._act_shutdown_app(app, main_window)
 
         # Assert - App
-        actual_application_state = capture_app_state(launched_app)
+        actual_application_state = capture_app_state(app)
         expected_application_state = expected_app_state_when_shutdown(
             app_version=config.version,
             default_language_code=config.default_language_code,
         )
         assert actual_application_state == expected_application_state
 
-        post_run_spy.assert_called_once_with(launched_app)
+        post_run_spy.assert_called_once_with(app)
         dispose_spy.assert_not_called()
 
         # Assert - Batch Workspace
@@ -461,4 +423,4 @@ class TestAppShutdown:
         assert actual_main_window_state.visible is False
 
         close_event_spy.assert_called_once()
-        message_box_quit_prompt_mock.assert_called_once()
+        launched_app_with_session.main_window_dialogs_mocks.confirm_quit_app.assert_called_once()
