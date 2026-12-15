@@ -24,7 +24,6 @@ import pytest
 # Standard library
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from unittest.mock import call
 
 if TYPE_CHECKING:
     # Local application
@@ -377,6 +376,7 @@ class TestAppInitialize:
         app_context: AppContext,
         dependency_mocks: AppDependencyMocks,
         app_config: AppConfig,
+        mocker: MockerFixture,
     ) -> None:
         """Repeated initialization is rejected without replacing services."""
         # Arrange
@@ -396,8 +396,8 @@ class TestAppInitialize:
         assert exc_info.value.transition is Transition.INITIALIZE
         assert app.state is AppState.INITIALIZED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.INITIALIZE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.INITIALIZE),
         ]
 
         assert app.localization is localization_before
@@ -419,6 +419,7 @@ class TestAppInitialize:
         app_context: AppContext,
         dependency_mocks: AppDependencyMocks,
         app_config: AppConfig,
+        mocker: MockerFixture,
     ) -> None:
         """A localization error rolls back the transition and permits retry."""
         # Arrange
@@ -454,8 +455,8 @@ class TestAppInitialize:
         # Assert - Second try
         assert app.state is AppState.INITIALIZED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.INITIALIZE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.INITIALIZE),
         ]
 
         assert app.localization is dependency_mocks.localization
@@ -463,12 +464,12 @@ class TestAppInitialize:
         assert app.settings is dependency_mocks.settings
         assert app.main_window is None
         assert dependency_mocks.localization_cls.call_args_list == [
-            call(),
-            call(),
+            mocker.call(),
+            mocker.call(),
         ]
         assert dependency_mocks.localization.install_translators.call_args_list == [
-            call(app_config.default_language_code),
-            call(app_config.default_language_code),
+            mocker.call(app_config.default_language_code),
+            mocker.call(app_config.default_language_code),
         ]
         dependency_mocks.settings_cls.assert_called_once_with(app)
         dependency_mocks.main_window_cls.assert_not_called()
@@ -499,16 +500,16 @@ class TestAppRun:
             autospec=True,
             return_value=2,
         )
-        call_stack_mock = mocker.Mock(name="app_run_call_stack")
-        call_stack_mock.attach_mock(
+        execution_trace_mock = mocker.Mock(name="app_run_execution_trace")
+        execution_trace_mock.attach_mock(
             dependency_mocks.main_window_cls,
             "main_window_cls",
         )
-        call_stack_mock.attach_mock(
+        execution_trace_mock.attach_mock(
             dependency_mocks.main_window,
             "main_window",
         )
-        call_stack_mock.attach_mock(app_exec_mock, "exec")
+        execution_trace_mock.attach_mock(app_exec_mock, "exec")
 
         # Act
         exit_code = initialized_app.run()
@@ -517,11 +518,11 @@ class TestAppRun:
         assert exit_code == 2
         assert initialized_app.state is AppState.RUNNING
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
         ]
         assert initialized_app.main_window is dependency_mocks.main_window
-        assert call_stack_mock.mock_calls == [
+        assert execution_trace_mock.mock_calls == [
             mocker.call.main_window_cls(
                 app_config,
                 initialized_app.settings,
@@ -593,16 +594,16 @@ class TestAppRun:
             autospec=True,
             return_value=2,
         )
-        call_stack_mock = mocker.Mock(name="app_run_call_stack")
-        call_stack_mock.attach_mock(
+        execution_trace_mock = mocker.Mock(name="app_run_execution_trace")
+        execution_trace_mock.attach_mock(
             dependency_mocks.main_window_cls,
             "main_window_cls",
         )
-        call_stack_mock.attach_mock(
+        execution_trace_mock.attach_mock(
             dependency_mocks.main_window,
             "main_window",
         )
-        call_stack_mock.attach_mock(app_exec_mock, "exec")
+        execution_trace_mock.attach_mock(app_exec_mock, "exec")
 
         error = RuntimeError("Restoration failed")
         dependency_mocks.main_window.restore_last_batch.side_effect = [error, None]
@@ -615,12 +616,12 @@ class TestAppRun:
         assert exc_info.value is error
         assert initialized_app.state is AppState.INITIALIZED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
         ]
 
         assert initialized_app.main_window is dependency_mocks.main_window
-        assert call_stack_mock.mock_calls == [
+        assert execution_trace_mock.mock_calls == [
             mocker.call.main_window_cls(
                 app_config,
                 initialized_app.settings,
@@ -638,13 +639,13 @@ class TestAppRun:
         assert exit_code == 2
         assert initialized_app.state is AppState.RUNNING
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.RUN),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.RUN),
         ]
 
         assert initialized_app.main_window is dependency_mocks.main_window
-        assert call_stack_mock.mock_calls == [
+        assert execution_trace_mock.mock_calls == [
             mocker.call.main_window_cls(
                 app_config,
                 initialized_app.settings,
@@ -700,9 +701,9 @@ class TestAppPostRun:
         # Assert
         assert initialized_app.state is AppState.FINISHED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.FINISH),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.FINISH),
         ]
         save_app_state_spy.assert_called_once_with()
         dependency_mocks.main_window.save_settings.assert_called_once_with()
@@ -731,8 +732,8 @@ class TestAppPostRun:
         assert exc_info.value.transition is Transition.FINISH
         assert initialized_app.state is AppState.INITIALIZED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.FINISH),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.FINISH),
         ]
         save_app_state_spy.assert_not_called()
         dependency_mocks.main_window.save_settings.assert_not_called()
@@ -771,9 +772,9 @@ class TestAppPostRun:
         assert exc_info.value is error
         assert initialized_app.state is AppState.RUNNING
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.FINISH),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.FINISH),
         ]
         save_app_state_spy.assert_called_once_with()
         dependency_mocks.main_window.save_settings.assert_called_once_with()
@@ -784,15 +785,15 @@ class TestAppPostRun:
         # Assert - Second try
         assert initialized_app.state is AppState.FINISHED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.FINISH),
-            call(Transition.FINISH),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.FINISH),
+            mocker.call(Transition.FINISH),
         ]
         assert save_app_state_spy.call_count == 2
         assert dependency_mocks.main_window.save_settings.call_args_list == [
-            call(),
-            call(),
+            mocker.call(),
+            mocker.call(),
         ]
 
 
@@ -829,10 +830,10 @@ class TestAppDispose:
         # Assert
         assert initialized_app.state is AppState.DISPOSED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.FINISH),
-            call(Transition.DISPOSE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.FINISH),
+            mocker.call(Transition.DISPOSE),
         ]
         assert initialized_app.localization is None
         assert initialized_app._config is None  # pyright: ignore[reportPrivateUsage]
@@ -845,6 +846,7 @@ class TestAppDispose:
     def test_initialized_app_clears_services_and_enters_disposed_state(
         self,
         initialized_app_context: InitializedAppContext,
+        mocker: MockerFixture,
     ) -> None:
         """Disposal from INITIALIZED clears all service references and becomes terminal."""
         # Arrange
@@ -857,8 +859,8 @@ class TestAppDispose:
         # Assert
         assert initialized_app.state is AppState.DISPOSED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.DISPOSE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.DISPOSE),
         ]
         assert initialized_app.localization is None
         assert initialized_app._config is None  # pyright: ignore[reportPrivateUsage]
@@ -906,6 +908,7 @@ class TestAppDispose:
         initialized_app_context: InitializedAppContext,
         dependency_mocks: AppDependencyMocks,
         app_config: AppConfig,
+        mocker: MockerFixture,
     ) -> None:
         """An already-disposed application can be reinitialized."""
         # Arrange
@@ -926,9 +929,9 @@ class TestAppDispose:
         # Assert
         assert initialized_app.state is AppState.INITIALIZED
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.DISPOSE),
-            call(Transition.INITIALIZE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.DISPOSE),
+            mocker.call(Transition.INITIALIZE),
         ]
         assert initialized_app.localization is dependency_mocks.localization
         assert initialized_app._config is app_config  # pyright: ignore[reportPrivateUsage]
@@ -970,9 +973,9 @@ class TestAppDispose:
         assert exc_info.value.transition is Transition.DISPOSE
         assert initialized_app.state is AppState.RUNNING
         assert lifecycle_transition_spy.call_args_list == [
-            call(Transition.INITIALIZE),
-            call(Transition.RUN),
-            call(Transition.DISPOSE),
+            mocker.call(Transition.INITIALIZE),
+            mocker.call(Transition.RUN),
+            mocker.call(Transition.DISPOSE),
         ]
 
         assert initialized_app.localization is localization_before
