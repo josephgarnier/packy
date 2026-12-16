@@ -55,13 +55,27 @@ class Logger:
     handler. Logging state and file access are protected by a reentrant lock.
     """
 
+    _LOG_LEVELS: ClassVar[dict[QtMsgType, int]] = {
+        QtMsgType.QtDebugMsg: 10,
+        QtMsgType.QtInfoMsg: 20,
+        QtMsgType.QtWarningMsg: 30,
+        QtMsgType.QtCriticalMsg: 40,
+        QtMsgType.QtFatalMsg: 50,
+    }
+
+    _min_log_level: ClassVar[QtMsgType | None] = QtMsgType.QtDebugMsg
     _log_file: ClassVar[TextIO | None] = None
     _previous_handler: ClassVar[object | None] = None
+    _handler_installed: ClassVar[bool] = False
     _lock: ClassVar[RLock] = RLock()
 
     # -------------------------------------------------------------------------
     @classmethod
-    def start(cls, log_file_path: Path) -> bool:
+    def start(
+        cls,
+        log_file_path: Path,
+        min_log_level: QtMsgType | None = QtMsgType.QtDebugMsg,
+    ) -> bool:
         """Start writing Qt messages to the specified log file.
 
         The file is opened in append mode with UTF-8 encoding, and the current Qt
@@ -69,6 +83,9 @@ class Logger:
 
         Args:
             log_file_path (Path): Path of the log file to open.
+            min_log_level (QtMsgType | None): The lowest-severity log message
+              the logger will handle. When is set to ``None``, all messages are
+              discarded.
 
         Returns:
             bool: ``True`` if logging was started, or ``False`` if it was already
@@ -78,23 +95,34 @@ class Logger:
             OSError: The log file cannot be opened.
         """
         with cls._lock:
-            if cls._log_file is not None:
+            if cls._handler_installed:
                 return False
 
-            log_file: TextIO = log_file_path.open(
-                mode="a",
-                buffering=1,
-                encoding="utf-8",
-            )
+            if min_log_level is not None and min_log_level not in cls._LOG_LEVELS:
+                msg = f"Invalid log level: {min_log_level!r}"
+                raise ValueError(msg)
+
+            log_file: TextIO | None = None
+            if min_log_level is not None:
+                log_file = log_file_path.open(
+                    mode="a",
+                    buffering=1,
+                    encoding="utf-8",
+                )
             cls._log_file = log_file
+            cls._min_log_level = min_log_level
+
             try:
                 previous_handler = qInstallMessageHandler(cls.q_message_handler)
             except BaseException:
                 cls._log_file = None
-                log_file.close()
+                cls._min_log_level = QtMsgType.QtDebugMsg
+                if log_file is not None:
+                    log_file.close()
                 raise
 
             cls._previous_handler = previous_handler
+            cls._handler_installed = True
             return True
 
     # -------------------------------------------------------------------------
@@ -110,10 +138,10 @@ class Logger:
             bool: ``True`` if logging was stopped, or ``False`` if it was not active.
         """
         with cls._lock:
-            log_file = cls._log_file
-            if log_file is None:
+            if not cls._handler_installed:
                 return False
 
+            log_file = cls._log_file
             previous_handler = cls._previous_handler
 
             try:
@@ -121,7 +149,11 @@ class Logger:
             finally:
                 cls._log_file = None
                 cls._previous_handler = None
-                log_file.close()
+                cls._handler_installed = False
+                cls._min_log_level = QtMsgType.QtDebugMsg
+
+                if log_file is not None:
+                    log_file.close()
 
             return True
 
@@ -151,7 +183,18 @@ class Logger:
             msg_context (QMessageLogContext): Source file and line context supplied
               by Qt.
             msg (str): Message text to record.
+
+        Raises:
+            KeyError: If the message type is not recognized.
         """
+        # Logging disabled
+        if cls._min_log_level is None:
+            return
+
+        # Filter by minimum severity
+        if cls._LOG_LEVELS[msg_type] < cls._LOG_LEVELS[cls._min_log_level]:
+            return
+
         formated_msg = cls._format_message(
             msg_type,
             msg_context.file,

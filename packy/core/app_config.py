@@ -7,7 +7,7 @@ See LICENCE.md file for more information.
 """
 
 # Third-party
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QStandardPaths, QtMsgType
 
 # Standard library
 import sys
@@ -25,15 +25,18 @@ class AppConfig:
     Attributes:
         default_language_code (str): Default locale code used by the
           application.
-        MAX_RECENT_BATCHES (int): Maximum number of recent batches retained.
-        VERSION (str): Application version.
-        LOG_FILE_PATH (Path): Log file path for the current execution
+        max_recent_batches (int): Maximum number of recent batches retained.
+        version (str): Application version.
+        min_log_level (QtMsgType | None): Minimum logging severity. ``None``
+          disables logging.
+        log_file_path (Path): Log file path for the current execution
           environment.
     """
 
     default_language_code: str = "en-US"
     max_recent_batches: int = 5
     version: str = "0.9.0.0"
+    min_log_level: QtMsgType | None = QtMsgType.QtDebugMsg
     log_file_path: Path = field(
         init=False,
         default_factory=lambda: AppConfig._determine_log_path(),  # noqa: PLW0108
