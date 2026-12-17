@@ -230,6 +230,7 @@ def capture_batch_state(batch: Batch) -> BatchState:
     return BatchState(
         file_path=batch.file_path,
         display_name=batch.display_name,
+        is_modified=batch.is_modified,
         archiver_format=batch.archiver_format,
         archiver_compression_method=batch.archiver_compression_method,
         archiver_compression_level=batch.archiver_compression_level,
@@ -240,12 +241,16 @@ def capture_batch_state(batch: Batch) -> BatchState:
 def expected_batch_state(
     *,
     file_path: Path,
+    display_name: str = "default-batch.json",
+    is_modified: bool = False,
     archiver_settings: ArchiverSettings | None = None,
 ) -> BatchState:
     """Build the expected state of a default batch.
 
     Args:
         file_path (Path): Expected batch file path.
+        display_name (str): Expected display name for the batch.
+        is_modified (bool): Expected modification status for the batch.
         archiver_settings (ArchiverSettings | None): Expected archiver settings.
           If omitted, default settings are used.
 
@@ -256,7 +261,8 @@ def expected_batch_state(
         archiver_settings = ArchiverSettings()
     return BatchState(
         file_path=file_path,
-        display_name="default-batch.json",
+        display_name=display_name,
+        is_modified=is_modified,
         archiver_format=archiver_settings.format,
         archiver_compression_method=archiver_settings.compression_method,
         archiver_compression_level=archiver_settings.compression_level,

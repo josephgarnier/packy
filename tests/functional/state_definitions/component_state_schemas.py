@@ -81,7 +81,7 @@ class BatchState:
 
     file_path: Path
     display_name: str
-    # is_modified: bool
+    is_modified: bool
 
     archiver_format: Archiver.Format
     archiver_compression_method: Archiver.CompressionMethod

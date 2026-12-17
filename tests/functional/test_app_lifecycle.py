@@ -321,6 +321,7 @@ class TestAppShutdown:
             capture_batch_workspace_state(batch_workspace)
             == expected_batch_workspace_state_when_no_batch_is_open()
         )
+        archiver_config_panel = main_window.archiver_config_panel
 
         launched_app.execution_tracer.mock_calls.clear()
 
@@ -343,6 +344,16 @@ class TestAppShutdown:
         # Assert - Main Window state
         actual_main_window_state = capture_main_window_state(main_window)
         assert actual_main_window_state.visible is False
+
+        # Act/Assert - Archiver Config Panel state
+        actual_archiver_config_panel_state = capture_archiver_config_panel_state(
+            archiver_config_panel,
+            main_window,
+        )
+        expected_archiver_config_panel_state = (
+            expected_archiver_config_panel_state_when_no_batch_is_open()
+        )
+        assert actual_archiver_config_panel_state == expected_archiver_config_panel_state
 
         # Act/Assert - Execution trace
         execution_tracer = launched_app.execution_tracer
@@ -383,6 +394,7 @@ class TestAppShutdown:
             ),
             batch_history=tuple(recent_batches),
         )
+        archiver_config_panel = main_window.archiver_config_panel
 
         launched_app_with_session.execution_tracer.mock_calls.clear()
 
@@ -408,11 +420,18 @@ class TestAppShutdown:
         actual_main_window_state = capture_main_window_state(main_window)
         assert actual_main_window_state.visible is False
 
+        # Act/Assert - Archiver Config Panel state
+        actual_archiver_config_panel_state = capture_archiver_config_panel_state(
+            archiver_config_panel,
+            main_window,
+        )
+        expected_archiver_config_panel_state = (
+            expected_archiver_config_panel_state_when_no_batch_is_open()
+        )
+        assert actual_archiver_config_panel_state == expected_archiver_config_panel_state
+
         # Act/Assert - Execution trace
         execution_tracer = launched_app_with_session.execution_tracer
-        print("\n===================================")
-        print(execution_tracer.mock_calls)
-        print("===================================")
         assert execution_tracer.mock_calls == [
             mocker.call.main_window.close_event(main_window, ANY),
             mocker.call.main_window_dialogs.confirm_quit_app(main_window),
