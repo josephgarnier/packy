@@ -472,7 +472,7 @@ class TestWorkspaceDialogsConfirmUnsavedChanges:
             ),
         ],
     )
-    def test_confirm_unsaved_changes_maps_response(
+    def test_ask_save_changes_maps_response(
         self,
         qt_dialogs_context: QtDialogsContext,
         qt_message_box_mocks: QtMessageBoxMocks,
@@ -487,7 +487,7 @@ class TestWorkspaceDialogsConfirmUnsavedChanges:
         message_box_warning_mock.return_value = response
 
         # Act
-        user_response = workspace_dialogs.confirm_unsaved_changes()
+        user_response = workspace_dialogs.ask_save_changes()
 
         # Assert
         assert user_response is expected_decision
@@ -548,7 +548,7 @@ class TestWorkspaceDialogsMessageBox:
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_happy_path
-    def test_show_open_last_success_displays_batch_name(
+    def test_show_last_batch_opened_displays_batch_name(
         self,
         qt_dialogs_context: QtDialogsContext,
         qt_message_box_mocks: QtMessageBoxMocks,
@@ -560,7 +560,7 @@ class TestWorkspaceDialogsMessageBox:
         message_box_info_mock = qt_message_box_mocks.information
 
         # Act
-        workspace_dialogs.show_open_last_success(batch_name)
+        workspace_dialogs.show_last_batch_opened(batch_name)
 
         # Assert
         args = message_box_info_mock.call_args.args
@@ -569,7 +569,7 @@ class TestWorkspaceDialogsMessageBox:
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_happy_path
-    def test_show_open_last_error_displays_batch_name(
+    def test_show_last_batch_open_error_displays_batch_name(
         self,
         qt_dialogs_context: QtDialogsContext,
         qt_message_box_mocks: QtMessageBoxMocks,
@@ -582,7 +582,7 @@ class TestWorkspaceDialogsMessageBox:
         message_box_warning_mock = qt_message_box_mocks.warning
 
         # Act
-        workspace_dialogs.show_open_last_error(batch_name, error)
+        workspace_dialogs.show_last_batch_open_error(batch_name, error)
 
         # Assert
         args = message_box_warning_mock.call_args.args

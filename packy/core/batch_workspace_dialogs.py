@@ -166,7 +166,7 @@ class BatchWorkspaceDialogs:
             return Path(selected_file_path).resolve()
 
     # -------------------------------------------------------------------------
-    def confirm_unsaved_changes(self) -> SaveDecision:
+    def ask_save_changes(self) -> SaveDecision:
         """Ask how unsaved batch modifications should be handled.
 
         Returns:
@@ -223,7 +223,7 @@ class BatchWorkspaceDialogs:
         )
 
     # -------------------------------------------------------------------------
-    def show_open_last_success(self, batch_display_name: str) -> None:
+    def show_last_batch_opened(self, batch_display_name: str) -> None:
         """Inform the user that the last batch has been opened.
 
         Args:
@@ -238,7 +238,7 @@ class BatchWorkspaceDialogs:
         )
 
     # -------------------------------------------------------------------------
-    def show_open_last_error(self, batch_display_name: str, error: str) -> None:
+    def show_last_batch_open_error(self, batch_display_name: str, error: str) -> None:
         """Inform the user that the last batch could not be opened.
 
         Args:

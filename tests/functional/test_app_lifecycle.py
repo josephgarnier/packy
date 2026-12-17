@@ -187,7 +187,7 @@ class TestAppStartup:
             mocker.call.batch.load(previous_batch_path),
             mocker.call.batch.construct(current_batch, previous_batch_path),
             mocker.call.batch_workspace.activate_batch(batch_workspace, current_batch),
-            mocker.call.batch_workspace_dialogs.show_open_last_success(
+            mocker.call.batch_workspace_dialogs.show_last_batch_opened(
                 previous_batch_path.name,
             ),
         ]
@@ -259,7 +259,7 @@ class TestAppStartup:
             mocker.call.main_window.restore_last_batch(main_window),
             mocker.call.batch_workspace.open_last_batch(batch_workspace),
             mocker.call.batch.load(previous_batch_path),
-            mocker.call.batch_workspace_dialogs.show_open_last_error(
+            mocker.call.batch_workspace_dialogs.show_last_batch_open_error(
                 previous_batch_path.name,
                 ANY,
             ),

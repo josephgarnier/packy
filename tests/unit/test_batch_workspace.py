@@ -119,7 +119,7 @@ def batch_workspace_dialogs_mocks(
     dialogs_mock.choose_new_batch_path.return_value = None
     dialogs_mock.choose_open_batch_path.return_value = None
     dialogs_mock.choose_save_batch_path.return_value = None
-    dialogs_mock.confirm_unsaved_changes.return_value = SaveDecision.CANCEL
+    dialogs_mock.ask_save_changes.return_value = SaveDecision.CANCEL
 
     return BatchWorkspaceDialogsMocks(
         cls=dialogs_cls_mock,
@@ -651,8 +651,8 @@ class TestBatchWorkspaceOpenLastBatch:
         assert is_batch_open is True
         assert batch_workspace.current_batch is batch
         batch_load_mock.assert_called_once_with(batch.file_path)
-        workspace_dialogs.show_open_last_error.assert_not_called()
-        workspace_dialogs.show_open_last_success.assert_called_once_with(
+        workspace_dialogs.show_last_batch_open_error.assert_not_called()
+        workspace_dialogs.show_last_batch_opened.assert_called_once_with(
             batch.display_name,
         )
         batch_workspace_history_mocks.instance.add_recently_opened.assert_called_once_with(
@@ -682,8 +682,8 @@ class TestBatchWorkspaceOpenLastBatch:
         assert is_batch_open is False
         assert batch_workspace.current_batch is None
         batch_load_mock.assert_not_called()
-        workspace_dialogs.show_open_last_error.assert_not_called()
-        workspace_dialogs.show_open_last_success.assert_not_called()
+        workspace_dialogs.show_last_batch_open_error.assert_not_called()
+        workspace_dialogs.show_last_batch_opened.assert_not_called()
         batch_workspace_history_mocks.instance.add_recently_opened.assert_not_called()
 
     # -------------------------------------------------------------------------
@@ -712,11 +712,11 @@ class TestBatchWorkspaceOpenLastBatch:
         assert is_batch_open is False
         assert batch_workspace.current_batch is None
         batch_load_mock.assert_called_once_with(latest_batch)
-        workspace_dialogs.show_open_last_error.assert_called_once_with(
+        workspace_dialogs.show_last_batch_open_error.assert_called_once_with(
             latest_batch.name,
             "invalid JSON",
         )
-        workspace_dialogs.show_open_last_success.assert_not_called()
+        workspace_dialogs.show_last_batch_opened.assert_not_called()
         batch_workspace_history_mocks.instance.add_recently_opened.assert_not_called()
 
 
@@ -960,7 +960,7 @@ class TestBatchWorkspaceOpenBatch:
         selected_file_path = replacement_batch.file_path
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
         workspace_dialogs.choose_open_batch_path.return_value = selected_file_path
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.CANCEL
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.CANCEL
         expected_suggested_file_path = isolate_qstandard_paths
 
         assert batch_workspace.current_batch is modified_active_batch
@@ -978,7 +978,7 @@ class TestBatchWorkspaceOpenBatch:
         workspace_dialogs.choose_open_batch_path.assert_called_once_with(
             expected_suggested_file_path,
         )
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()
         workspace_dialogs.show_open_error.assert_not_called()
 
 
@@ -1154,7 +1154,7 @@ class TestBatchWorkspaceActivation:
         """A canceled close prevents replacement and preserves the existing active batch."""
         # Arrange
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.CANCEL
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.CANCEL
         assert batch_workspace.current_batch is modified_active_batch
         assert modified_active_batch.parent() is batch_workspace
 
@@ -1170,7 +1170,7 @@ class TestBatchWorkspaceActivation:
         assert batch_workspace.current_batch is modified_active_batch
         assert modified_active_batch.parent() is batch_workspace
         assert replacement_batch.parent() is None
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()
         batch_workspace_history_mocks.instance.add_recently_opened.assert_not_called()
 
 
@@ -1421,7 +1421,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         # Assert
         assert is_batch_closed is True
         assert batch_workspace.current_batch is None
-        workspace_dialogs.confirm_unsaved_changes.assert_not_called()
+        workspace_dialogs.ask_save_changes.assert_not_called()
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_happy_path
@@ -1457,7 +1457,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         assert batch_workspace.current_batch is None
         assert unmodified_active_batch.parent() is None
         disconnect_spy.assert_called_once_with(batch_workspace)
-        workspace_dialogs.confirm_unsaved_changes.assert_not_called()
+        workspace_dialogs.ask_save_changes.assert_not_called()
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_alternate_path
@@ -1477,7 +1477,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         # Arrange
         disconnect_spy = mocker.spy(modified_active_batch, "disconnect")
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.SAVE
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.SAVE
         assert batch_workspace.current_batch is modified_active_batch
         assert modified_active_batch.parent() is batch_workspace
 
@@ -1506,7 +1506,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         assert modified_active_batch.parent() is None
         batch_save_mock.assert_called_once_with(modified_active_batch)
         disconnect_spy.assert_called_once_with(batch_workspace)
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_failure_error_path
@@ -1528,7 +1528,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         batch_save_mock.return_value = (False, error)
         disconnect_spy = mocker.spy(modified_active_batch, "disconnect")
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.SAVE
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.SAVE
 
         # Act
         with (
@@ -1543,7 +1543,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         assert modified_active_batch.parent() is batch_workspace
         batch_save_mock.assert_called_once_with(modified_active_batch)
         disconnect_spy.assert_not_called()
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()
         workspace_dialogs.show_save_error.assert_called_once_with(
             modified_active_batch.file_path,
             error,
@@ -1567,7 +1567,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         # Arrange
         disconnect_spy = mocker.spy(modified_active_batch, "disconnect")
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.DISCARD
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.DISCARD
 
         def capture_batch_closed_signal(old_batch: Batch) -> bool:
             return old_batch == modified_active_batch
@@ -1588,7 +1588,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         assert modified_active_batch.parent() is None
         disconnect_spy.assert_called_once_with(batch_workspace)
         batch_save_mock.assert_not_called()
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()
 
     # -------------------------------------------------------------------------
     @pytest.mark.scenario_alternate_path
@@ -1608,7 +1608,7 @@ class TestBatchWorkspaceCloseCurrentBatch:
         # Arrange
         disconnect_spy = mocker.spy(modified_active_batch, "disconnect")
         workspace_dialogs = batch_workspace_dialogs_mocks.instance
-        workspace_dialogs.confirm_unsaved_changes.return_value = SaveDecision.CANCEL
+        workspace_dialogs.ask_save_changes.return_value = SaveDecision.CANCEL
 
         # Act
         with (
@@ -1623,4 +1623,4 @@ class TestBatchWorkspaceCloseCurrentBatch:
         assert modified_active_batch.parent() is batch_workspace
         disconnect_spy.assert_not_called()
         batch_save_mock.assert_not_called()
-        workspace_dialogs.confirm_unsaved_changes.assert_called_once_with()
+        workspace_dialogs.ask_save_changes.assert_called_once_with()

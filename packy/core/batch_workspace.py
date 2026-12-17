@@ -163,13 +163,13 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
             QtCore.qDebug("No recent batch to open.")
             return False
 
-        [opened, error] = self._open_batch_file(batch_file)
-        if not opened and error != "":
-            QtCore.qWarning(f"Failed to open the last batch: '{batch_file}'.")
-            self._dialogs.show_open_last_error(batch_file.name, error)
-        else:
+        [opened, error] = self._load_and_activate_batch_file(batch_file)
+        if opened:
             QtCore.qDebug(f"Last batch opened: '{batch_file}'.")
-            self._dialogs.show_open_last_success(batch_file.name)
+            self._dialogs.show_last_batch_opened(batch_file.name)
+        elif error != "":
+            QtCore.qWarning(f"Failed to open the last batch: '{batch_file}'.")
+            self._dialogs.show_last_batch_open_error(batch_file.name, error)
         return opened
 
     # -------------------------------------------------------------------------
@@ -189,7 +189,7 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
             QtCore.qDebug(f"No recent batch '{recent_batch}' found in the history.")
             return False
 
-        [opened, _] = self._open_batch_file(recent_batch)
+        [opened, _] = self._load_and_activate_batch_file(recent_batch)
         if opened:
             QtCore.qDebug(f"Recent batch opened: '{recent_batch}'.")
         else:
@@ -213,14 +213,14 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
             QtCore.qDebug("Opening canceled.")
             return False
 
-        [opened, error] = self._open_batch_file(selected_file_path)
+        [opened, error] = self._load_and_activate_batch_file(selected_file_path)
         if not opened and error != "":
             QtCore.qWarning(f"Failed to open the batch: {Path(selected_file_path).resolve()}.")
             self._dialogs.show_open_error(selected_file_path, error)
         return opened
 
     # -------------------------------------------------------------------------
-    def _open_batch_file(self, batch_file: Path) -> tuple[bool, str]:
+    def _load_and_activate_batch_file(self, batch_file: Path) -> tuple[bool, str]:
         """Load a batch file and activate it in the workspace.
 
         If the resolved path identifies the current batch, the method succeeds
@@ -394,7 +394,7 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
             QtCore.qDebug("No open batch to close.")
             return True
 
-        if not self._request_save_batch_modifications():
+        if not self._resolve_unsaved_changes():
             QtCore.qDebug("Closing canceled.")
             return False
 
@@ -410,7 +410,7 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
         return True
 
     # -------------------------------------------------------------------------
-    def _request_save_batch_modifications(self) -> bool:
+    def _resolve_unsaved_changes(self) -> bool:
         """Resolve unsaved changes before closing the active batch.
 
         If the active batch has modifications, prompt the user to save, discard, or
@@ -423,7 +423,7 @@ class BatchWorkspace(QObject, Configurable, metaclass=FinalMeta):
         if self.current_batch is None or not self.current_batch.is_modified:
             return True
 
-        response: SaveDecision = self._dialogs.confirm_unsaved_changes()
+        response: SaveDecision = self._dialogs.ask_save_changes()
         match response:
             case SaveDecision.SAVE:
                 return self.save_current_batch()
