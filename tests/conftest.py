@@ -13,7 +13,7 @@ from packy.core.app_lifecycle import AppLifecycle, AppState
 
 # Third-party
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QtMsgType
 from PySide6.QtWidgets import QApplication
 
 # Standard library
@@ -132,5 +132,5 @@ def app_config(mocker: MockerFixture, tmp_path: Path) -> AppConfig:
         default_language_code="en-US",
         max_recent_batches=3,
         version="1.2.3",
+        min_log_level=None,
     )
-

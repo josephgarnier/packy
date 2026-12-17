@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QMessageBox
 
 # Standard library
 from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 if TYPE_CHECKING:
@@ -42,9 +42,9 @@ if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
 
     # Standard library
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from pathlib import Path
-    from unittest.mock import MagicMock
+    from unittest.mock import MagicMock, Mock
 
 
 ###############################################################################
@@ -56,7 +56,7 @@ class LaunchedAppContext:
     """Expose app, spies on components and the previous session context."""
 
     spies: Spies
-    execution_tracer: MagicMock
+    execution_tracer: Mock
     app: App
     previous_session: SessionContext | None
     main_window_dialogs_mocks: MainWindowDialogsMocks
@@ -153,7 +153,7 @@ class MainWindowDialogsMocks:
 @pytest.fixture
 def launched_app(
     _spies: Spies,
-    _execution_tracer: MagicMock,
+    _execution_tracer: Mock,
     qapp: QApplication,
     app_config: AppConfig,
     _main_window_dialogs_mocks: MainWindowDialogsMocks,
@@ -179,7 +179,7 @@ def launched_app(
 @pytest.fixture
 def launched_app_with_session(
     _spies: Spies,
-    _execution_tracer: MagicMock,
+    _execution_tracer: Mock,
     qapp: QApplication,
     app_config: AppConfig,
     _previous_session: SessionContext,
@@ -206,7 +206,7 @@ def launched_app_with_session(
 @pytest.fixture
 def launched_app_with_broken_session(
     _spies: Spies,
-    _execution_tracer: MagicMock,
+    _execution_tracer: Mock,
     qapp: QApplication,
     app_config: AppConfig,
     _broken_previous_session: SessionContext,
@@ -232,7 +232,7 @@ def launched_app_with_broken_session(
 # -----------------------------------------------------------------------------
 def _launched_app_context(
     spies: Spies,
-    execution_tracer: MagicMock,
+    execution_tracer: Mock,
     qapp: QApplication,
     app_config: AppConfig,
     previous_session: SessionContext | None,
@@ -252,9 +252,13 @@ def _launched_app_context(
     )
 
     try:
+        # Reset traces from session creation
+        mocker.resetall()
+        execution_tracer.mock_calls.clear()
+
         # Initialize logging
-        has_started = Logger.start(app_config.log_file_path)
-        if not has_started:
+        logger_started = Logger.start(app_config.log_file_path, app_config.min_log_level)
+        if not logger_started:
             QtCore.qWarning("Debug logger cannot be started!")
             pytest.fail("Debug logger cannot be started")
 
@@ -285,8 +289,8 @@ def _launched_app_context(
             qapp.aboutToQuit.emit()  # It simulates a user pressing the close button to trigger QApplication.exit(), then call app.post_run() and the FINISH transition
             assert qapp.state is AppState.FINISHED
         qapp.dispose()
-        has_stopped = Logger.stop()
-        if not has_stopped:
+        logger_stopped = Logger.stop()
+        if not logger_stopped:
             QtCore.qWarning("Debug logger cannot be stopped!")
             pytest.fail("Debug logger cannot be stopped")
 
@@ -429,16 +433,16 @@ def _execution_tracer(
     _main_window_dialogs_mocks: MainWindowDialogsMocks,
     batch_workspace_dialogs_mocks: BatchWorkspaceDialogsMocks,  # noqa: F811
     mocker: MockerFixture,
-) -> MagicMock:
+) -> Mock:
     """Provide a centralized execution trace for all application interactions."""
     # Setup
-    execution_trace_mock: MagicMock = mocker.Mock(name="execution_trace")
+    execution_trace_mock: Mock = mocker.Mock(name="execution_trace")
 
     # Attach application spies defined in Spies object
     for group_name in ("app", "main_window", "batch_workspace", "batch"):
         spy_group = getattr(_spies, group_name)
 
-        group_trace: MagicMock = mocker.Mock(name=f"{group_name}_execution_trace")
+        group_trace: Mock = mocker.Mock(name=f"{group_name}_execution_trace")
         execution_trace_mock.attach_mock(group_trace, group_name)
 
         for spy_field in fields(spy_group):
@@ -448,18 +452,44 @@ def _execution_tracer(
             if spy_name == "batch_spy":
                 trace_name = "construct"
 
-            group_trace.attach_mock(
-                getattr(spy_group, spy_name),
-                trace_name,
-            )
+            spy = getattr(spy_group, spy_name)
 
-    # Attach dialog mocks
-    dialogs_trace: MagicMock = mocker.Mock(name="dialogs")
-    execution_trace_mock.attach_mock(dialogs_trace, "dialogs")
+            # Special handling for Qt close events
+            if spy_name == "close_event_spy":
+                # Create a dedicated trace mock.
+                close_event_trace: Mock = mocker.Mock(name=trace_name)
+
+                # Preserve pytest-mock's original implementation wrapper
+                original_side_effect: Callable[..., Any] = spy.side_effect
+                assert callable(original_side_effect)
+
+                def traced_close_event_side_effect(
+                    *args: object,
+                    _original: Callable[..., Any] = original_side_effect,
+                    _trace: Mock = close_event_trace,
+                    **kwargs: object,
+                ) -> object:
+                    """Trace a safe representation of the Qt close event."""
+                    # Record only stable Python values
+                    _trace(
+                        (args[0]),
+                        type(args[1]).__name__,
+                    )
+
+                    # Execute pytest-mock's original spy implementation
+                    return _original(*args, **kwargs)
+
+                # Extend the spy's existing side_effect instead of replacing its behavior
+                spy.side_effect = traced_close_event_side_effect
+
+                # Attach the safe trace to the centralized execution trace
+                group_trace.attach_mock(close_event_trace, trace_name)
+            else:
+                group_trace.attach_mock(spy, trace_name)
 
     # Attach dialog mocks - MainWindow
-    main_window_dialogs_trace: MagicMock = mocker.Mock(name="main_window")
-    dialogs_trace.attach_mock(main_window_dialogs_trace, "main_window")
+    main_window_dialogs_trace: Mock = mocker.Mock(name="main_window_dialogs")
+    execution_trace_mock.attach_mock(main_window_dialogs_trace, "main_window_dialogs")
 
     main_window_dialogs_trace.attach_mock(
         _main_window_dialogs_mocks.confirm_open_new_batch,
@@ -471,10 +501,7 @@ def _execution_tracer(
     )
 
     # Attach dialog mocks - BatchWorkspaceDialogs
-    batch_workspace_dialogs_trace: MagicMock = mocker.Mock(name="batch_workspace_dialogs")
-    dialogs_trace.attach_mock(batch_workspace_dialogs_trace, "batch_workspace_dialogs")
-
-    dialogs_trace.attach_mock(
+    execution_trace_mock.attach_mock(
         batch_workspace_dialogs_mocks.instance,
         "batch_workspace_dialogs",
     )

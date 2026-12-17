@@ -40,14 +40,14 @@ def main() -> int:
     try:
         # Initialize logging
         config: AppConfig = AppConfig()
-        has_started = Logger.start(config.log_file_path)
-        if not has_started:
+        logger_started = Logger.start(config.log_file_path, config.min_log_level)
+        if not logger_started:
             QtCore.qWarning("Debug logger has been started twice!")
 
         # Launch application
         exit_code = App.launch(App(sys.argv))
-        has_stopped = Logger.stop()
-        if not has_stopped:
+        logger_stopped = Logger.stop()
+        if not logger_stopped:
             QtCore.qWarning("Debug logger cannot be stopped!")
     except Exception:  # noqa: BLE001
         traceback.print_exc()
