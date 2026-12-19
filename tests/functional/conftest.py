@@ -411,13 +411,13 @@ def _main_window_dialogs_mocks(
         MainWindow,
         "_confirm_open_new_batch",
         autospec=True,
-        return_value=QMessageBox.StandardButton.Yes,
+        return_value=QMessageBox.StandardButton.Cancel,
     )
-    confirm_quit_app = mocker.patch.object(
+    confirm_quit_app: MagicMock = mocker.patch.object(
         MainWindow,
         "_confirm_quit_app",
         autospec=True,
-        return_value=QMessageBox.StandardButton.Yes,
+        return_value=QMessageBox.StandardButton.Cancel,
     )
 
     return MainWindowDialogsMocks(
