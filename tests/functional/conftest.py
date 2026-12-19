@@ -285,7 +285,7 @@ def _launched_app_context(
         # Teardown
         if qapp.state is AppState.RUNNING:
             assert qapp.main_window is not None
-            qapp.main_window.close()
+            qapp.main_window.hide() # Force-hide the main window without triggering closeEvent()
             qapp.aboutToQuit.emit()  # It simulates a user pressing the close button to trigger QApplication.exit(), then call app.post_run() and the FINISH transition
             assert qapp.state is AppState.FINISHED
         qapp.dispose()
