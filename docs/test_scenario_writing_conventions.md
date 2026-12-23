@@ -1,10 +1,10 @@
 ---
-title: "Writing Test Case Scenario"
+title: "Test Scenario Writing Conventions"
 author:
   - Joseph Garnier
 ---
 
-# Writing test case scenario
+# Test scenario writing conventions
 
 ## Anatomy of a test case
 
