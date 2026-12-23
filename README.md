@@ -21,6 +21,9 @@
   <img alt="GitHub deployments" src="https://img.shields.io/github/deployments/mnchapel/cooking/pages-build-deployment?logo=github&label=deployment">
   <img alt="Codecov" src="https://img.shields.io/codecov/c/github/mnchapel/cooking?logo=codecov">
   <img alt="No Vibe-Coding" src="https://custom-icon-badges.demolab.com/badge/No Vibe Coding-2f2f2f?logo=non-ai&logoColor=white">
+  <a rel="Code: human-only" href="https://github.com/dcondrey/ai-disclosure-badges/blob/main/docs/human-only.md"><img alt="Code: human-only" src="https://img.shields.io/badge/Code-human--only-C86A49?style=flat-square&labelColor=20232a"></a>
+  <a rel="Tests: ai-assisted" href="https://github.com/dcondrey/ai-disclosure-badges/blob/main/docs/ai-assisted.md"><img alt="Tests: ai-assisted" src="https://img.shields.io/badge/Tests-ai--assisted-6B7280?style=flat-square&labelColor=20232a"></a>
+  <a rel="Doc (Diag./Code): ai-assisted" href="https://github.com/dcondrey/ai-disclosure-badges/blob/main/docs/ai-assisted.md"><img alt="Doc (Diag./Code): ai-assisted" src="https://img.shields.io/badge/Doc (Diag./Code)-ai--assisted-6B7280?style=flat-square&labelColor=20232a"></a>
 </p>
 
 PackY is a simple and intuitive application designed to create batch file archives. A common use case is to archive configuration files from installed softwares into separate containers, all grouped within a single directory. This project is currently under development, and this page will be updated with additional information over time.
@@ -119,6 +122,8 @@ The application is primarily developed using Visual Studio Code, as Qt which pro
 - [Ruff extension](https://marketplace.visualstudio.com/items?itemName=charliermarsh.ruff) (see [the documentation](https://docs.astral.sh/ruff/)).
 
 For UI design, [Qt Designer](https://doc.qt.io/qt-6/qtdesigner-manual.html) is recommended, as well as [Qt Linguist](https://doc.qt.io/qt-6/qtlinguist-index.html) for editing translation files.
+
+The developer documentations in `docs/` provides an overview of the architecture and coding conventions. Prompts are also provided in `.github/` to standardize the generated code and reduce the friction caused by copying and pasting code (particularly in unit tests). See section [AI Usage](#ai-usage) for more details and and good practices.
 
 ### Setup the environment
 
@@ -244,7 +249,7 @@ To **run the tests**, follow these steps:
 
 In VS Code, the `PackY: Test` task can be used to run the test suite and execute these commands automatically. The [Python extension](https://code.visualstudio.com/docs/python/testing) can also be used to benefit from its built-in test discovery and code coverage visualization.
 
-The document [*Writing test case scenario*](docs/writing_test_case_scenario.md) in `docs/` can help with writing tests.
+The documents [*Test scenario writing conventions*](docs/test_scenario_writing_conventions.md), [*User flowchart design conventions*](docs/user_flowchart_design_conventions.md), and [*User flowchart diagrams*](docs/user_flowchart_diagrams.md) in `docs/` can help with writing tests.
 
 ### Deployment
 
@@ -496,6 +501,12 @@ General links:
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)
 - [Conventional Commits specification](https://www.conventionalcommits.org/)
 
+Project documentation (in `docs/`):
+
+- [*Test scenario writing conventions*](docs/test_scenario_writing_conventions.md)
+- [*User flowchart design conventions*](docs/user_flowchart_design_conventions.md)
+- [*User flowchart diagrams*](docs/user_flowchart_diagrams.md)
+
 Sphinx documentation:
 
 - [reStructuredText](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html)
@@ -639,6 +650,25 @@ To ensure consistency throughout the codebase, please follow these guidelines:
 - All features and bug fixes must be covered by one or more tests (unit tests).
 - The code must follow the [code conventions](#code-conventions).
 - Commit messages must follow the [commit message guidelines](#commit-message-guidelines).
+
+### AI Usage
+
+This project has been developed with the assistance of generative AI tools. Their use has been limited to specific aspects of the development workflow:
+
+- **Code:** The source code was authored by a human developer, using AI-assisted code completion and snippets as development aids.
+- **Unit tests:** Initially generated using the `.github/prompts/python_unit_tests_generator_v7.prompt.md` prompt, then reviewed, refined and validated by a human.
+- **Docstrings:** Initially generated using the `.github/prompts/python_docstrings_generator_v2.1.prompt.md` prompt, then reviewed and refined and validated by a human.
+- **User flowchart diagrams:** Initially generated using the `.github/prompts/user_flowchart_diagram_generator_v1.0.prompt.md` prompt, then reviewed and refined and validated by a human.
+
+All other project content, including the README, documentation, and the overall structure and design of the codebase, was conceived and written by a human.
+
+This project follows the principle:
+
+> "If you are asking for human attention, demonstrate human effort."
+
+See [Human Attention and Human Effort](https://tombedor.dev/human-attention-and-human-effort/) by Tom Bedor.
+
+AI assistance does not replace human understanding, review or responsibility. The project maintainers remains responsible for the content, quality and correctness of the project.
 
 ## 🗺️ Roadmap
 
